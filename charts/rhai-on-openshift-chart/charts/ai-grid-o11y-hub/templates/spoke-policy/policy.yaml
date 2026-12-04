@@ -105,9 +105,44 @@ spec:
                         {{ $k }}: '{{ $v }}'
                         {{- end }}
                       {{- end }}
+                      {{- /* exporterConfig is passed to the collector's exporter verbatim.
+                             usageLogs.exporters is declared pass-through in the Monitoring CRD
+                             (x-kubernetes-preserve-unknown-fields, "follows the OpenTelemetry
+                             Collector exporter format"), and the RHOAI monitoring controller
+                             merges rather than replaces -- it keeps its own auth, endpoint and
+                             tls alongside whatever arrives here.
+
+                             Without this the exporter runs collector defaults, which means
+                             retry_on_failure max_elapsed_time 300s and a memory-only
+                             sending_queue of 1000 items. A node replacement takes longer than
+                             300s, and an exporter that gives up destroys the records it already
+                             returned HTTP 200 for, so the sender never learns. Set
+                             retry_on_failure.max_elapsed_time past the site's worst-case
+                             outage, and raise sending_queue.queue_size to hold the backlog
+                             while it waits.
+
+                             Two guards below, because the controller validates what it
+                             forwards and the failure is quiet: an exporter field it rejects
+                             stops ALL usage-log config reconciliation, leaving the last-good
+                             collector running and the reason only in the DSCI's
+                             UsageLogsCollectorAvailable condition. */}}
+                      {{- with $spoke.exporterConfig }}
+                      {{- if hasKey . "endpoint" }}
+                      {{- fail "spokePolicy.spoke.exporterConfig may not set endpoint: it is rendered from the hub's ingest Route, and a second key here would make the patch ambiguous" }}
+                      {{- end }}
+                      {{- /* The controller's duration pattern rejects sub-second units. Caught
+                             here rather than on the spoke, where it would silently freeze
+                             reconciliation. */}}
+                      {{- if regexMatch "(^|[^0-9A-Za-z])[0-9]+(\\.[0-9]+)?(ns|us|ms)([^0-9A-Za-z]|$)" (toYaml .) }}
+                      {{- fail "spokePolicy.spoke.exporterConfig has a sub-second duration: the RHOAI monitoring controller rejects ns, us and ms units, and a rejected exporter patch stops all usage-log configuration reconciliation. Use 1s or longer" }}
+                      {{- end }}
+                      {{- end }}
                       exporters:
                         {{ $spoke.exporterName }}:
                           endpoint: {{ include "ai-grid-o11y-hub.spokeEndpoint" $ | quote }}
+                          {{- with $spoke.exporterConfig }}
+                          {{- toYaml . | nindent 26 }}
+                          {{- end }}
             {{- end }}
             {{- if $read.enabled }}
             {{- $routeName := include "ai-grid-o11y-hub.lokiStackName" . }}

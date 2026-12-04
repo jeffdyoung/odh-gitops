@@ -334,3 +334,25 @@ spokePolicy:
     # no such store and ignores it, so the empty default — which leaves the spoke's value
     # alone — is what nearly every fleet wants.
     size: ""
+
+    # -- Extra configuration merged into the forwarding exporter, passed to the collector
+    # verbatim in the OpenTelemetry Collector exporter format. The RHOAI monitoring controller
+    # keeps its own `auth`, `endpoint` and `tls` alongside whatever is set here, so only add
+    # what differs from the collector's defaults. Empty by default: the exporter then runs
+    # `retry_on_failure.max_elapsed_time` of 300s and a memory-only `sending_queue` of 1000
+    # items, which is enough for a pod restart but not for a node replacement — and an
+    # exporter that gives up destroys records it has already acknowledged with HTTP 200, so
+    # nothing upstream learns they were lost. `endpoint` is rejected here because the policy
+    # renders it, and sub-second durations are rejected because the controller's own
+    # validation refuses them and a rejected exporter patch quietly stops all usage-log
+    # configuration reconciliation.
+    # @default -- `{}`
+    exporterConfig: {}
+      # retry_on_failure:
+      #   enabled: true
+      #   initial_interval: 5s
+      #   max_interval: 30s
+      #   max_elapsed_time: 900s
+      # sending_queue:
+      #   enabled: true
+      #   queue_size: 5000

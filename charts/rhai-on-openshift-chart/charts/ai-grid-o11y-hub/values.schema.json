@@ -458,6 +458,10 @@
                 "1x.small",
                 "1x.medium"
               ]
+            },
+            "exporterConfig": {
+              "type": "object",
+              "description": "Extra configuration merged into the forwarding exporter, in the OpenTelemetry Collector exporter format. The template rejects endpoint, which the policy renders, and sub-second durations, which the RHOAI monitoring controller refuses."
             }
           },
           "additionalProperties": false
